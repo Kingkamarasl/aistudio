@@ -18,7 +18,9 @@ Only `CogVideoX-2B` is connected. Other model names in the dashboard are not con
 
 ## Google Colab setup
 
-1. Open a new Colab notebook and select **Runtime → Change runtime type → T4 GPU** (or a better CUDA GPU if available).
+A ready-to-run notebook is included: [Open AI Studio CogVideoX Worker in Colab](https://colab.research.google.com/github/Kingkamarasl/aistudio/blob/improvements/deployment-hardening/worker/AI_Studio_CogVideoX_Worker.ipynb). Add the two Colab secrets described below, select a GPU runtime, and run the notebook cells.
+
+1. Alternatively, open a new Colab notebook and select **Runtime → Change runtime type → T4 GPU** (or a better CUDA GPU if available).
 2. Upload/clone this repository or upload the `worker` folder.
 3. Install dependencies:
 
