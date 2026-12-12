@@ -196,7 +196,7 @@ export default function Home() {
               <label>DURATION<select value={duration} onChange={e=>setDuration(Number(e.target.value))}><option value={5}>5 seconds</option><option value={6}>6 seconds</option><option value={8}>8 seconds</option><option value={10}>10 seconds</option></select></label>
               <label>RESOLUTION<select value={resolution} onChange={e=>setResolution(e.target.value)}><option>480p</option><option>720p</option></select></label>
             </div>
-            <p className="model-note">CogVideoX-2B is currently connected. 8s/10s outputs hold the final frame after the model clip; 720p is upscaled.</p><div className="submit-row"><p><span className="spark">✦</span> Generation runs on your connected GPU worker.</p><button className="generate-btn" disabled={busy}>{busy?'Submitting…':'Generate video'} <span>↗</span></button></div>
+            <p className="model-note">CogVideoX-2B is currently connected. 8s/10s outputs hold the final frame after the model clip; 720p is upscaled.</p><p className="model-note">CogVideoX-2B is currently connected. 8s/10s outputs hold the final frame after the model clip; 720p is upscaled.</p><div className="submit-row"><p><span className="spark">✦</span> Generation runs on your connected GPU worker.</p><button className="generate-btn" disabled={busy}>{busy?'Submitting…':'Generate video'} <span>↗</span></button></div>
           </form>
           {notice && <p className="notice inline-notice">{notice}</p>}
           <div className="bottom-note"><span>✧</span> Your studio. Your ideas. Your creative freedom.</div>
