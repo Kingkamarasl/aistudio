@@ -11,7 +11,6 @@ A lightweight personal AI video studio. The VPS hosts the web interface, API, jo
 - Live API availability indicator in the dashboard
 - External Kaggle GPU worker API with LTX-2.5 inference through ComfyUI
 - Live generation progress from the external Kaggle worker
-- Live generation progress from GPU worker callbacks
 - Docker Compose deployment with Caddy reverse proxy
 - Persistent storage for the database and generated videos
 
@@ -37,7 +36,7 @@ Next.js frontend ---- /api/* proxy ----> FastAPI
                                   Kaggle / GPU host
 ```
 
-The VPS should not run CogVideoX inference. Its 2 GB RAM / 1 vCPU resources are for the lightweight web app and API only.
+The VPS should not run LTX-2.5 inference. Its 2 GB RAM / 1 vCPU resources are for the lightweight web app and API only.
 
 ## Deploy with Docker Compose
 
@@ -106,7 +105,7 @@ The local Next.js config proxies `/api/*` to `http://localhost:8000` by default.
 
 ## External GPU worker
 
-The worker runs `THUDM/CogVideoX-2b` using Diffusers. It reports step progress and uploads the rendered MP4. The model produces approximately six seconds natively; longer requested clips hold the final frame, and 720p output is upscaled. Only LTX-2.5 is currently enabled in the model selector. See `worker/README.md` for Kaggle setup.
+The worker runs the official LTX-2.5 ComfyUI text-to-video workflow on Kaggle using the lower-VRAM INT8 ConvRot model stack. It reports job progress and uploads MP4 output with generated audio where available. The 720p workflow uses latent spatial upscaling. Actual generation on the user's T4 x2 runtime remains to be validated. See `worker/README.md` for Kaggle setup.
 
 All worker endpoints require `X-Worker-Token: <WORKER_TOKEN>`.
 
