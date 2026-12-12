@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000';
+const API = ''; // Same-origin requests are reverse-proxied to FastAPI by Next.js.
 type Job = {
   id: string; prompt: string; model: string; aspect_ratio: string; duration: number;
   resolution: string; status: string; progress: number; created_at: number; error?: string;
