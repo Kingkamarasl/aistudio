@@ -22,6 +22,7 @@ export default function Home() {
   const [resolution, setResolution] = useState('480p');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const [apiOnline, setApiOnline] = useState(false);
   const [tab, setTab] = useState('create');
 
   const headers = useMemo(() => ({ Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }), [token]);
@@ -34,6 +35,21 @@ export default function Home() {
       if (response.ok) setJobs(await response.json());
     } catch { setNotice('Cannot reach the API. Check that the backend is running.'); }
   }, [token]);
+
+  useEffect(() => {
+    let active = true;
+    const checkApi = async () => {
+      try {
+        const response = await fetch('/api/health', { cache: 'no-store' });
+        if (active) setApiOnline(response.ok);
+      } catch {
+        if (active) setApiOnline(false);
+      }
+    };
+    checkApi();
+    const timer = window.setInterval(checkApi, 30000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
 
   useEffect(() => {
     const saved = window.localStorage.getItem('studio_token');
@@ -98,6 +114,29 @@ export default function Home() {
     finally { setBusy(false); }
   }
 
+  async function retryJob(job: Job) {
+    setBusy(true); setNotice('');
+    try {
+      const response = await fetch('/api/jobs', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          prompt: job.prompt, model: job.model, aspect_ratio: job.aspect_ratio,
+          duration: job.duration, resolution: job.resolution,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Could not retry job');
+      setNotice('A new job was created from the original settings.');
+      setTab('library');
+      await loadJobs();
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Could not retry job');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function cancelJob(jobId: string) {
     setNotice('');
     try {
@@ -137,7 +176,7 @@ export default function Home() {
       <div className="side-label">WORKSPACE</div>
       <button className={`nav-item ${tab==='create'?'active':''}`} onClick={()=>setTab('create')}><span>✳</span> Create video</button>
       <button className={`nav-item ${tab==='library'?'active':''}`} onClick={()=>setTab('library')}><span>▦</span> My library <b>{jobs.length}</b></button>
-      <div className="side-bottom"><div className="worker-status"><i/> API workspace</div><button className="logout" onClick={signOut}>↪ Sign out</button></div>
+      <div className="side-bottom"><div className={apiOnline ? "worker-status online" : "worker-status offline"}><i/> API {apiOnline ? "online" : "offline"}</div><button className="logout" onClick={signOut}>↪ Sign out</button></div>
     </aside>
     <section className="main-area">
       <header className="topbar"><div><span className="crumb">WORKSPACE</span><span className="slash">/</span><strong>{tab==='create'?'CREATE VIDEO':'MY LIBRARY'}</strong></div><div className="top-right"><span className="private-pill"><i/> PRIVATE STUDIO</span><div className="avatar">K</div></div></header>
@@ -165,8 +204,8 @@ export default function Home() {
           <div className="library-heading"><div><p className="eyebrow">YOUR CREATIONS</p><h1>My <em>library.</em></h1><p className="muted">Every idea, prompt and finished frame in one place.</p></div><button className="outline-btn" onClick={()=>setTab('create')}>＋ New video</button></div>
           {jobs.length===0 ? <div className="empty-state"><div className="empty-icon">▧</div><h2>Your story starts here.</h2><p className="muted">Videos you create will appear in this library.</p><button className="generate-btn" onClick={()=>setTab('create')}>Create your first video ↗</button></div> :
             <div className="job-grid">{jobs.map(job=><article className="job-card" key={job.id}><div className="video-preview">
-              {job.status==='completed' && videoUrls[job.id] ? <video controls preload="metadata" src={videoUrls[job.id]} /> : <div className="preview-placeholder"><span>{job.status==='failed'?'!':'✳'}</span><small>{job.status==='queued'?'WAITING IN QUEUE':job.status==='processing'?'GENERATING…':'GENERATION FAILED'}</small>{job.status==='processing'&&<div className="progress"><i style={{width:`${job.progress}%`}}/></div>}</div>}
-            </div><div className="job-info"><div className="job-title">{job.prompt}</div><div className="job-meta"><span>{job.model}</span><span>{job.duration}s · {job.aspect_ratio}</span><span className={`status ${job.status}`}>{job.status}</span></div>{job.error&&<p className="error-text">{job.error}</p>}{job.status==='queued'&&<button className="cancel-job" onClick={()=>cancelJob(job.id)}>Cancel queued job</button>}{job.status==='completed'&&<a className="download" href={`${API}/api/videos/${job.id}`} download={`${job.id}.mp4`} onClick={e=>{e.preventDefault();fetch(`${API}/api/videos/${job.id}`,{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.blob()).then(b=>{const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download=`${job.id}.mp4`;a.click();URL.revokeObjectURL(u);});}}>↓ Download MP4</a>}</div></article>)}</div>}
+              {job.status==='completed' && videoUrls[job.id] ? <video controls preload="metadata" src={videoUrls[job.id]} /> : <div className="preview-placeholder"><span>{job.status==='failed'?'!':job.status==='cancelled'?'×':'✳'}</span><small>{job.status==='queued'?'WAITING IN QUEUE':job.status==='processing'?'GENERATING…':job.status==='cancelled'?'CANCELLED':'GENERATION FAILED'}</small>{job.status==='processing'&&<div className="progress"><i style={{width:`${job.progress}%`}}/></div>}</div>}
+            </div><div className="job-info"><div className="job-title">{job.prompt}</div><div className="job-meta"><span>{job.model}</span><span>{job.duration}s · {job.aspect_ratio}</span><span className={`status ${job.status}`}>{job.status}</span></div>{job.error&&<p className="error-text">{job.error}</p>}{job.status==='queued'&&<button className="cancel-job" onClick={()=>cancelJob(job.id)}>Cancel queued job</button>}{job.status==='failed'&&<button className="retry-job" onClick={()=>retryJob(job)}>↻ Retry with same settings</button>}{job.status==='completed'&&<a className="download" href={`${API}/api/videos/${job.id}`} download={`${job.id}.mp4`} onClick={e=>{e.preventDefault();fetch(`${API}/api/videos/${job.id}`,{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.blob()).then(b=>{const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download=`${job.id}.mp4`;a.click();URL.revokeObjectURL(u);});}}>↓ Download MP4</a>}</div></article>)}</div>}
         </>}
       </div>
     </section>
