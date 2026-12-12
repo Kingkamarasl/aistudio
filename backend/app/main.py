@@ -13,24 +13,34 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-APP_SECRET = os.getenv("APP_SECRET", "development-only-change-me")
-STUDIO_PASSWORD = os.getenv("STUDIO_PASSWORD", "change-me")
-WORKER_TOKEN = os.getenv("WORKER_TOKEN", "change-worker-token")
-GENERATION_MODE = os.getenv("GENERATION_MODE", "demo").lower()
+APP_SECRET = os.getenv("APP_SECRET", "")
+STUDIO_PASSWORD = os.getenv("STUDIO_PASSWORD", "")
+WORKER_TOKEN = os.getenv("WORKER_TOKEN", "")
+GENERATION_MODE = os.getenv("GENERATION_MODE", "external").lower()
+
+# Fail closed: never expose a studio using the starter's public default secrets.
+if len(APP_SECRET) < 32 or APP_SECRET.startswith("replace-with-"):
+    raise RuntimeError("APP_SECRET must be a unique random value of at least 32 characters.")
+if len(STUDIO_PASSWORD) < 12 or STUDIO_PASSWORD.startswith("replace-with-"):
+    raise RuntimeError("STUDIO_PASSWORD must be unique and at least 12 characters.")
+if len(WORKER_TOKEN) < 32 or WORKER_TOKEN.startswith("replace-with-"):
+    raise RuntimeError("WORKER_TOKEN must be a unique random value of at least 32 characters.")
+
 DB_PATH = Path(os.getenv("DATABASE_PATH", "./data/studio.db"))
 VIDEO_DIR = Path(os.getenv("VIDEO_DIR", "./data/videos"))
 DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 VIDEO_DIR.mkdir(parents=True, exist_ok=True)
 
-app = FastAPI(title="AI Video Studio API", version="0.1.0")
-origins = [x.strip() for x in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",") if x.strip()]
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=origins,
-    allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization", "X-Worker-Token"],
-)
+app = FastAPI(title="AI Video Studio API", version="0.2.0")
+origins = [x.strip() for x in os.getenv("CORS_ORIGINS", "").split(",") if x.strip()]
+if origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Content-Type", "Authorization", "X-Worker-Token"],
+    )
 
 def db():
     conn = sqlite3.connect(DB_PATH)
@@ -50,7 +60,7 @@ def init_db():
         """)
 init_db()
 
-def make_session(password: str) -> str:
+def make_session() -> str:
     expiry = int(time.time()) + 60 * 60 * 24 * 7
     payload = f"{expiry}:{secrets.token_hex(12)}"
     sig = hmac.new(APP_SECRET.encode(), payload.encode(), hashlib.sha256).hexdigest()
@@ -73,14 +83,14 @@ def require_worker(token: Optional[str]):
         raise HTTPException(401, "Invalid worker token.")
 
 class LoginRequest(BaseModel):
-    password: str
+    password: str = Field(min_length=1, max_length=256)
 
 class JobRequest(BaseModel):
     prompt: str = Field(min_length=3, max_length=2000)
-    model: str = "CogVideoX-2B"
-    aspect_ratio: str = "16:9"
+    model: str = Field(default="CogVideoX-2B", min_length=1, max_length=80)
+    aspect_ratio: str = Field(default="16:9", pattern=r"^(16:9|9:16|1:1)$")
     duration: int = Field(default=5, ge=2, le=10)
-    resolution: str = "480p"
+    resolution: str = Field(default="480p", pattern=r"^(480p|720p)$")
 
 def row_to_dict(row):
     return dict(row)
@@ -93,7 +103,7 @@ def health():
 def login(body: LoginRequest):
     if not hmac.compare_digest(body.password, STUDIO_PASSWORD):
         raise HTTPException(401, "Incorrect studio password.")
-    return {"token": make_session(body.password), "expires_in": 604800}
+    return {"token": make_session(), "expires_in": 604800}
 
 @app.get("/api/jobs")
 def list_jobs(authorization: Optional[str] = Header(default=None)):
@@ -144,14 +154,26 @@ async def complete_job(job_id: str, video: UploadFile = File(...), x_worker_toke
         raise HTTPException(400, "Upload an MP4 video.")
     filename = f"{job_id}.mp4"
     destination = VIDEO_DIR / filename
-    data = await video.read()
-    if len(data) > 500 * 1024 * 1024:
-        raise HTTPException(413, "Video exceeds 500 MB.")
-    destination.write_bytes(data)
+    total = 0
+    try:
+        with destination.open("wb") as output:
+            while chunk := await video.read(1024 * 1024):
+                total += len(chunk)
+                if total > 500 * 1024 * 1024:
+                    raise HTTPException(413, "Video exceeds 500 MB.")
+                output.write(chunk)
+    except Exception:
+        destination.unlink(missing_ok=True)
+        raise
+    finally:
+        await video.close()
+
     now = int(time.time())
     with db() as conn:
-        result = conn.execute("UPDATE jobs SET status='completed',progress=100,filename=?,updated_at=?,error=NULL WHERE id=?",
-                              (filename, now, job_id))
+        result = conn.execute(
+            "UPDATE jobs SET status='completed',progress=100,filename=?,updated_at=?,error=NULL WHERE id=?",
+            (filename, now, job_id),
+        )
         if result.rowcount == 0:
             destination.unlink(missing_ok=True)
             raise HTTPException(404, "Job not found.")
@@ -162,8 +184,10 @@ def fail_job(job_id: str, body: dict, x_worker_token: Optional[str] = Header(def
     require_worker(x_worker_token)
     message = str(body.get("error", "Generation failed"))[:500]
     with db() as conn:
-        result = conn.execute("UPDATE jobs SET status='failed',error=?,updated_at=? WHERE id=?",
-                              (message, int(time.time()), job_id))
+        result = conn.execute(
+            "UPDATE jobs SET status='failed',error=?,updated_at=? WHERE id=?",
+            (message, int(time.time()), job_id),
+        )
         if result.rowcount == 0:
             raise HTTPException(404, "Job not found.")
     return {"id": job_id, "status": "failed"}
