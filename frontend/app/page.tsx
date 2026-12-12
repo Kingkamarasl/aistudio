@@ -16,7 +16,7 @@ export default function Home() {
   const [videoUrls, setVideoUrls] = useState<Record<string, string>>({});
   const videoUrlsRef = useRef<Record<string, string>>({});
   const [prompt, setPrompt] = useState('');
-  const [model, setModel] = useState('CogVideoX-2B');
+  const [model, setModel] = useState('LTX-2.5');
   const [ratio, setRatio] = useState('16:9');
   const [duration, setDuration] = useState(5);
   const [resolution, setResolution] = useState('480p');
@@ -191,12 +191,12 @@ export default function Home() {
             <div className="divider"/>
             <div className="card-head settings-head"><div><span className="step">02</span><h2>Generation settings</h2></div><span className="hint">CONFIGURE OUTPUT</span></div>
             <div className="settings-grid">
-              <label>MODEL<select value={model} onChange={e=>setModel(e.target.value)}><option>CogVideoX-2B</option><option disabled>CogVideoX-5B — coming later</option><option disabled>Future model — coming later</option></select></label>
+              <label>MODEL<select value={model} onChange={e=>setModel(e.target.value)}><option value="LTX-2.5">LTX-2.5</option></select></label>
               <label>ASPECT RATIO<select value={ratio} onChange={e=>setRatio(e.target.value)}><option>16:9</option><option>9:16</option><option>1:1</option></select></label>
               <label>DURATION<select value={duration} onChange={e=>setDuration(Number(e.target.value))}><option value={5}>5 seconds</option><option value={6}>6 seconds</option><option value={8}>8 seconds</option><option value={10}>10 seconds</option></select></label>
               <label>RESOLUTION<select value={resolution} onChange={e=>setResolution(e.target.value)}><option>480p</option><option>720p</option></select></label>
             </div>
-            <p className="model-note">CogVideoX-2B is currently connected. 8s/10s outputs hold the final frame after the model clip; 720p is upscaled.</p><p className="model-note">CogVideoX-2B is currently connected. 8s/10s outputs hold the final frame after the model clip; 720p is upscaled.</p><div className="submit-row"><p><span className="spark">✦</span> Generation runs on your connected GPU worker.</p><button className="generate-btn" disabled={busy}>{busy?'Submitting…':'Generate video'} <span>↗</span></button></div>
+            <p className="model-note">LTX-2.5 is the connected generation model. It creates synchronized video and audio; 720p uses the workflow’s spatial upscaling stage. Kaggle GPU sessions are temporary.</p><div className="submit-row"><p><span className="spark">✦</span> Generation runs on your connected GPU worker.</p><button className="generate-btn" disabled={busy}>{busy?'Submitting…':'Generate video'} <span>↗</span></button></div>
           </form>
           {notice && <p className="notice inline-notice">{notice}</p>}
           <div className="bottom-note"><span>✧</span> Your studio. Your ideas. Your creative freedom.</div>
