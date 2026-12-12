@@ -195,6 +195,28 @@ async def complete_job(job_id: str, video: UploadFile = File(...), x_worker_toke
             raise HTTPException(404, "Job not found.")
     return {"id": job_id, "status": "completed"}
 
+@app.post("/api/worker/jobs/{job_id}/progress")
+def update_job_progress(job_id: str, body: dict, x_worker_token: Optional[str] = Header(default=None)):
+    require_worker(x_worker_token)
+    try:
+        progress = int(body.get("progress", 5))
+    except (TypeError, ValueError):
+        raise HTTPException(422, "Progress must be an integer.")
+    if progress < 5 or progress > 99:
+        raise HTTPException(422, "Progress must be between 5 and 99.")
+    with db() as conn:
+        result = conn.execute(
+            "UPDATE jobs SET progress=?,updated_at=? WHERE id=? AND status='processing'",
+            (progress, int(time.time()), job_id),
+        )
+        if result.rowcount == 0:
+            row = conn.execute("SELECT status FROM jobs WHERE id=?", (job_id,)).fetchone()
+            if not row:
+                raise HTTPException(404, "Job not found.")
+            raise HTTPException(409, f"Job is not processing (current status: {row['status']}).")
+    return {"id": job_id, "status": "processing", "progress": progress}
+
+
 @app.post("/api/worker/jobs/{job_id}/fail")
 def fail_job(job_id: str, body: dict, x_worker_token: Optional[str] = Header(default=None)):
     require_worker(x_worker_token)
