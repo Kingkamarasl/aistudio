@@ -9,11 +9,12 @@ A lightweight personal AI video studio. The VPS hosts the web interface, API, jo
 - Job creation, queue status, library and MP4 download endpoints
 - Cancel queued jobs and retry failed jobs using their original settings
 - Live API availability indicator in the dashboard
-- External GPU worker API
+- External GPU worker API with CogVideoX-2B inference on a separate CUDA GPU
+- Live generation progress from GPU worker callbacks
 - Docker Compose deployment with Caddy reverse proxy
 - Persistent storage for the database and generated videos
 
-> **Important:** the application workflow is implemented, but actual AI video inference is not yet connected. The Colab worker deliberately marks the CogVideoX inference function as a TODO. Submitting a job queues it; a connected GPU worker must generate and upload the MP4.
+> **GPU requirement:** real CogVideoX-2B inference is implemented in the external worker. A CUDA GPU worker must be running and connected before jobs generate videos. The worker is not run on the 2 GB VPS. See `worker/README.md` for Colab setup.
 
 ## Architecture
 
@@ -72,7 +73,7 @@ Open your configured domain. The API is not published as a separate host port: b
 - Open `https://YOUR_DOMAIN/api/health` (or the HTTP URL during IP testing).
 - Sign in with your `STUDIO_PASSWORD`.
 - Create a test job and confirm it appears in the library.
-- A job will remain queued until a GPU worker is connected.
+- A job will remain queued until a GPU worker is connected and running.
 
 ## Local development
 
@@ -107,7 +108,7 @@ The local Next.js config proxies `/api/*` to `http://localhost:8000` by default.
 All worker endpoints require `X-Worker-Token: <WORKER_TOKEN>`.
 
 - `POST /api/jobs/{job_id}/cancel` — cancel a job only while it is still queued
-- `GET /api/worker/next` — claim the next queued job
+- `GET /api/worker/next` — claim the next queued job\n- `POST /api/worker/jobs/{job_id}/progress` — update active generation progress
 - `POST /api/worker/jobs/{job_id}/complete` — upload an MP4
 - `POST /api/worker/jobs/{job_id}/fail` — report an error
 
@@ -126,7 +127,7 @@ Set `API_URL` to the public site origin (for example, `https://studio.example.co
 
 ## Current limitations
 
-- CogVideoX inference is not connected yet.
+- CogVideoX-2B runs on an external CUDA worker; free Colab sessions are temporary and GPU availability is not guaranteed.
 - The worker starter is not an always-on service; free Colab sessions can disconnect.
 - No billing, multi-tenancy, social login or public registration.
 - Video storage is on the VPS volume; move it to object storage if the library grows.
