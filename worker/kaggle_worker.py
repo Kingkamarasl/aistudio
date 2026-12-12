@@ -52,17 +52,21 @@ MODEL_DIRS = {
     "upscale_model": "latent_upscale_models",
     "prompt_enhance_model": "text_encoders",
 }
-OUTPUT_SIZES = {
+MODEL_SIZES = {
     "480p": {
-        "16:9": (1024, 576),
-        "9:16": (576, 1024),
-        "1:1": (768, 768),
+        "16:9": (960, 544),
+        "9:16": (544, 960),
+        "1:1": (704, 704),
     },
     "720p": {
-        "16:9": (1280, 768),
-        "9:16": (768, 1280),
+        "16:9": (1280, 736),
+        "9:16": (736, 1280),
         "1:1": (1024, 1024),
     },
+}
+OUTPUT_SIZES = {
+    "480p": {"16:9": (960, 540), "9:16": (540, 960), "1:1": (704, 704)},
+    "720p": {"16:9": (1280, 720), "9:16": (720, 1280), "1:1": (1024, 1024)},
 }
 
 
@@ -144,7 +148,7 @@ def build_api_prompt(job, object_info):
     if duration not in (5, 6, 8, 10):
         raise ValueError("LTX-2.5 currently supports the studio duration presets: 5, 6, 8 or 10 seconds.")
 
-    width, height = OUTPUT_SIZES[resolution][ratio]
+    width, height = MODEL_SIZES[resolution][ratio]
     seed = int.from_bytes(hashlib.sha256(job["id"].encode()).digest()[:4], "big")
     external_values = {
         "prompt": job["prompt"],
@@ -279,7 +283,7 @@ def submit_to_comfyui(job, object_info):
             last_progress = progress
 
 
-def make_mp4(source_path, job_id):
+def make_mp4(source_path, job_id, job):
     import imageio_ffmpeg
 
     output_path = Path(tempfile.gettempdir()) / f"{job_id}-studio.mp4"
@@ -298,7 +302,7 @@ def make_mp4(source_path, job_id):
 
 def generate_video(job, object_info):
     source_path = submit_to_comfyui(job, object_info)
-    mp4_path = make_mp4(source_path, job["id"])
+    mp4_path = make_mp4(source_path, job["id"], job)
     update_progress(job["id"], 97)
     with mp4_path.open("rb") as handle:
         response = SESSION.post(
