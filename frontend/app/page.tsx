@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 const API = ''; // Same-origin requests are reverse-proxied to FastAPI by Next.js.
 type Job = {
@@ -13,6 +13,8 @@ export default function Home() {
   const [password, setPassword] = useState('');
   const [signedIn, setSignedIn] = useState(false);
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [videoUrls, setVideoUrls] = useState<Record<string, string>>({});
+  const videoUrlsRef = useRef<Record<string, string>>({});
   const [prompt, setPrompt] = useState('');
   const [model, setModel] = useState('CogVideoX-2B');
   const [ratio, setRatio] = useState('16:9');
@@ -44,6 +46,33 @@ export default function Home() {
     return () => window.clearInterval(timer);
   }, [signedIn, loadJobs]);
 
+  // Video elements cannot attach the studio's bearer token themselves.
+  // Fetch completed files with auth, then give the player a temporary blob URL.
+  useEffect(() => {
+    let active = true;
+    const completedJobs = jobs.filter(job => job.status === 'completed' && !videoUrlsRef.current[job.id]);
+    completedJobs.forEach(async job => {
+      try {
+        const response = await fetch(`/api/videos/${job.id}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!response.ok) return;
+        const url = URL.createObjectURL(await response.blob());
+        if (!active) { URL.revokeObjectURL(url); return; }
+        videoUrlsRef.current[job.id] = url;
+        setVideoUrls({ ...videoUrlsRef.current });
+      } catch {
+        // The next job refresh can retry a failed preview request.
+      }
+    });
+    return () => { active = false; };
+  }, [jobs, token]);
+
+  useEffect(() => () => {
+    Object.values(videoUrlsRef.current).forEach(url => URL.revokeObjectURL(url));
+    videoUrlsRef.current = {};
+  }, []);
+
   async function login(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setNotice('');
     try {
@@ -70,7 +99,10 @@ export default function Home() {
   }
 
   function signOut() {
-    window.localStorage.removeItem('studio_token'); setToken(''); setSignedIn(false); setJobs([]); setTab('create');
+    window.localStorage.removeItem('studio_token');
+    Object.values(videoUrlsRef.current).forEach(url => URL.revokeObjectURL(url));
+    videoUrlsRef.current = {}; setVideoUrls({});
+    setToken(''); setSignedIn(false); setJobs([]); setTab('create');
   }
 
   if (!signedIn) return <main className="login-shell"><div className="login-card">
@@ -117,7 +149,7 @@ export default function Home() {
           <div className="library-heading"><div><p className="eyebrow">YOUR CREATIONS</p><h1>My <em>library.</em></h1><p className="muted">Every idea, prompt and finished frame in one place.</p></div><button className="outline-btn" onClick={()=>setTab('create')}>＋ New video</button></div>
           {jobs.length===0 ? <div className="empty-state"><div className="empty-icon">▧</div><h2>Your story starts here.</h2><p className="muted">Videos you create will appear in this library.</p><button className="generate-btn" onClick={()=>setTab('create')}>Create your first video ↗</button></div> :
             <div className="job-grid">{jobs.map(job=><article className="job-card" key={job.id}><div className="video-preview">
-              {job.status==='completed' ? <video controls preload="metadata" src={`${API}/api/videos/${job.id}`} /> : <div className="preview-placeholder"><span>{job.status==='failed'?'!':'✳'}</span><small>{job.status==='queued'?'WAITING IN QUEUE':job.status==='processing'?'GENERATING…':'GENERATION FAILED'}</small>{job.status==='processing'&&<div className="progress"><i style={{width:`${job.progress}%`}}/></div>}</div>}
+              {job.status==='completed' && videoUrls[job.id] ? <video controls preload="metadata" src={videoUrls[job.id]} /> : <div className="preview-placeholder"><span>{job.status==='failed'?'!':'✳'}</span><small>{job.status==='queued'?'WAITING IN QUEUE':job.status==='processing'?'GENERATING…':'GENERATION FAILED'}</small>{job.status==='processing'&&<div className="progress"><i style={{width:`${job.progress}%`}}/></div>}</div>}
             </div><div className="job-info"><div className="job-title">{job.prompt}</div><div className="job-meta"><span>{job.model}</span><span>{job.duration}s · {job.aspect_ratio}</span><span className={`status ${job.status}`}>{job.status}</span></div>{job.error&&<p className="error-text">{job.error}</p>}{job.status==='completed'&&<a className="download" href={`${API}/api/videos/${job.id}`} download={`${job.id}.mp4`} onClick={e=>{e.preventDefault();fetch(`${API}/api/videos/${job.id}`,{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.blob()).then(b=>{const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download=`${job.id}.mp4`;a.click();URL.revokeObjectURL(u);});}}>↓ Download MP4</a>}</div></article>)}</div>}
         </>}
       </div>
