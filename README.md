@@ -10,6 +10,7 @@ A lightweight personal AI video studio. The VPS hosts the web interface, API, jo
 - Cancel queued jobs and retry failed jobs using their original settings
 - Live API availability indicator in the dashboard
 - External GPU worker API with CogVideoX-2B inference on a separate CUDA GPU
+- Live generation progress from GPU worker callbacks with CogVideoX-2B inference on a separate CUDA GPU
 - Live generation progress from GPU worker callbacks
 - Docker Compose deployment with Caddy reverse proxy
 - Persistent storage for the database and generated videos
@@ -105,10 +106,13 @@ The local Next.js config proxies `/api/*` to `http://localhost:8000` by default.
 
 ## External GPU worker
 
+The worker runs `THUDM/CogVideoX-2b` using Diffusers. It reports step progress and uploads the rendered MP4. The model produces approximately six seconds natively; longer requested clips hold the final frame, and 720p output is upscaled. Only CogVideoX-2B is currently enabled in the model selector. See `worker/README.md` for Google Colab setup.
+
 All worker endpoints require `X-Worker-Token: <WORKER_TOKEN>`.
 
 - `POST /api/jobs/{job_id}/cancel` — cancel a job only while it is still queued
-- `GET /api/worker/next` — claim the next queued job\n- `POST /api/worker/jobs/{job_id}/progress` — update active generation progress
+- `GET /api/worker/next` — claim the next queued job
+- `POST /api/worker/jobs/{job_id}/progress` — update active generation progress\n- `POST /api/worker/jobs/{job_id}/progress` — update active generation progress
 - `POST /api/worker/jobs/{job_id}/complete` — upload an MP4
 - `POST /api/worker/jobs/{job_id}/fail` — report an error
 
