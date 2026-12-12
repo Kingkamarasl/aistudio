@@ -7,13 +7,15 @@
 - [x] MP4 upload/download API
 - [x] External worker contract
 
-## Milestone 2 — Real GPU integration
-- [x] Choose CogVideoX-2B and implement Diffusers inference in external GPU worker
-- [x] Add Colab setup instructions and pinned worker dependencies
-- [x] Report inference-step progress to the dashboard
-- [ ] Validate end-to-end generation on an actual Colab CUDA runtime
+## Milestone 2 — LTX-2.5 GPU integration
+- [x] Replace CogVideoX model selection and API default with LTX-2.5
+- [x] Add Kaggle notebook and ComfyUI worker contract
+- [x] Use the official LTX-2.5 text-to-video workflow and lower-VRAM INT8 ConvRot model stack
+- [x] Preserve worker progress, MP4 upload and failure reporting
+- [ ] Validate Kaggle model downloads and ComfyUI node registration on T4 x2
+- [ ] Validate actual LTX-2.5 text-to-video plus audio generation
+- [ ] Validate upload and playback through the AI Studio dashboard
 - [ ] Add worker heartbeat and stale-job recovery
-- [ ] Validate generated MP4 metadata and size
 
 ## Milestone 3 — Personal studio polish
 - [ ] Prompt presets and negative prompt
