@@ -1,6 +1,6 @@
 # AI Video Studio — Personal Edition
 
-A lightweight personal AI video studio. The VPS hosts the web interface, API, job queue, database and generated files. GPU inference runs separately on a worker (Google Colab for experiments, or a dedicated GPU host later).
+A lightweight personal AI video studio. The VPS hosts the web interface, API, job queue, database and generated files. GPU inference runs separately on a worker (Kaggle for experiments, or a dedicated GPU host later).
 
 ## Included
 
@@ -9,13 +9,12 @@ A lightweight personal AI video studio. The VPS hosts the web interface, API, jo
 - Job creation, queue status, library and MP4 download endpoints
 - Cancel queued jobs and retry failed jobs using their original settings
 - Live API availability indicator in the dashboard
-- External GPU worker API with CogVideoX-2B inference on a separate CUDA GPU
-- Live generation progress from GPU worker callbacks with CogVideoX-2B inference on a separate CUDA GPU
-- Live generation progress from GPU worker callbacks
+- External Kaggle GPU worker API with LTX-2.5 inference through ComfyUI
+- Live generation progress from the external Kaggle worker
 - Docker Compose deployment with Caddy reverse proxy
 - Persistent storage for the database and generated videos
 
-> **GPU requirement:** real CogVideoX-2B inference is implemented in the external worker. A CUDA GPU worker must be running and connected before jobs generate videos. The worker is not run on the 2 GB VPS. See `worker/README.md` for Colab setup.
+> **GPU requirement:** the LTX-2.5 Kaggle worker is prepared. A compatible GPU worker must be running and connected before jobs generate videos; actual T4 x2 generation still needs runtime validation. The worker is not run on the 2 GB VPS. See `worker/README.md` for Kaggle setup.
 
 ## Architecture
 
@@ -34,10 +33,10 @@ Next.js frontend ---- /api/* proxy ----> FastAPI
                                           |
                                       GPU worker
                                           |
-                                  Colab / GPU host
+                                  Kaggle / GPU host
 ```
 
-The VPS should not run CogVideoX inference. Its 2 GB RAM / 1 vCPU resources are for the lightweight web app and API only.
+The VPS should not run LTX-2.5 inference. Its 2 GB RAM / 1 vCPU resources are for the lightweight web app and API only.
 
 ## Deploy with Docker Compose
 
@@ -106,7 +105,7 @@ The local Next.js config proxies `/api/*` to `http://localhost:8000` by default.
 
 ## External GPU worker
 
-The worker runs `THUDM/CogVideoX-2b` using Diffusers. It reports step progress and uploads the rendered MP4. The model produces approximately six seconds natively; longer requested clips hold the final frame, and 720p output is upscaled. Only CogVideoX-2B is currently enabled in the model selector. See `worker/README.md` for Google Colab setup.
+The worker runs the official LTX-2.5 ComfyUI text-to-video workflow on Kaggle using the lower-VRAM INT8 ConvRot model stack. It reports job progress and uploads MP4 output with generated audio where available. The 720p workflow uses latent spatial upscaling. Actual generation on the user's T4 x2 runtime remains to be validated. See `worker/README.md` for Kaggle setup.
 
 All worker endpoints require `X-Worker-Token: <WORKER_TOKEN>`.
 
@@ -131,7 +130,7 @@ Set `API_URL` to the public site origin (for example, `https://studio.example.co
 
 ## Current limitations
 
-- CogVideoX-2B runs on an external CUDA worker; free Colab sessions are temporary and GPU availability is not guaranteed.
-- The worker starter is not an always-on service; free Colab sessions can disconnect.
+- LTX-2.5 runs on an external CUDA worker; Kaggle sessions are temporary and GPU availability is not guaranteed.
+- The worker starter is not an always-on service; free Kaggle sessions can disconnect.
 - No billing, multi-tenancy, social login or public registration.
 - Video storage is on the VPS volume; move it to object storage if the library grows.

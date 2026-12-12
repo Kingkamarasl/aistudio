@@ -40,4 +40,4 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m compileall -q app
       - run: python -c "from app.main import app; print(app.title)"
-      - run: python -m py_compile ../worker/colab_worker.py
+      - run: python -m py_compile ../worker/kaggle_worker.py

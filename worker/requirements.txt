@@ -1,10 +1,3 @@
-# Install into a CUDA-enabled Colab or GPU environment.
-# Install a CUDA-compatible PyTorch build in the runtime first; Colab provides its own.
-diffusers==0.32.2
-transformers==4.48.3
-accelerate==1.2.1
-safetensors>=0.4.5
-sentencepiece>=0.2.0
-imageio>=2.36.1
-imageio-ffmpeg>=0.5.1
+# Kaggle worker dependencies only. ComfyUI and its model stack are installed by the Kaggle notebook.
 requests>=2.32.3
+imageio-ffmpeg>=0.5.1
