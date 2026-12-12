@@ -98,6 +98,22 @@ export default function Home() {
     finally { setBusy(false); }
   }
 
+  async function cancelJob(jobId: string) {
+    setNotice('');
+    try {
+      const response = await fetch(`/api/jobs/${jobId}/cancel`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Could not cancel job');
+      setNotice('Queued job cancelled.');
+      await loadJobs();
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Could not cancel job');
+    }
+  }
+
   function signOut() {
     window.localStorage.removeItem('studio_token');
     Object.values(videoUrlsRef.current).forEach(url => URL.revokeObjectURL(url));
@@ -150,7 +166,7 @@ export default function Home() {
           {jobs.length===0 ? <div className="empty-state"><div className="empty-icon">▧</div><h2>Your story starts here.</h2><p className="muted">Videos you create will appear in this library.</p><button className="generate-btn" onClick={()=>setTab('create')}>Create your first video ↗</button></div> :
             <div className="job-grid">{jobs.map(job=><article className="job-card" key={job.id}><div className="video-preview">
               {job.status==='completed' && videoUrls[job.id] ? <video controls preload="metadata" src={videoUrls[job.id]} /> : <div className="preview-placeholder"><span>{job.status==='failed'?'!':'✳'}</span><small>{job.status==='queued'?'WAITING IN QUEUE':job.status==='processing'?'GENERATING…':'GENERATION FAILED'}</small>{job.status==='processing'&&<div className="progress"><i style={{width:`${job.progress}%`}}/></div>}</div>}
-            </div><div className="job-info"><div className="job-title">{job.prompt}</div><div className="job-meta"><span>{job.model}</span><span>{job.duration}s · {job.aspect_ratio}</span><span className={`status ${job.status}`}>{job.status}</span></div>{job.error&&<p className="error-text">{job.error}</p>}{job.status==='completed'&&<a className="download" href={`${API}/api/videos/${job.id}`} download={`${job.id}.mp4`} onClick={e=>{e.preventDefault();fetch(`${API}/api/videos/${job.id}`,{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.blob()).then(b=>{const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download=`${job.id}.mp4`;a.click();URL.revokeObjectURL(u);});}}>↓ Download MP4</a>}</div></article>)}</div>}
+            </div><div className="job-info"><div className="job-title">{job.prompt}</div><div className="job-meta"><span>{job.model}</span><span>{job.duration}s · {job.aspect_ratio}</span><span className={`status ${job.status}`}>{job.status}</span></div>{job.error&&<p className="error-text">{job.error}</p>}{job.status==='queued'&&<button className="cancel-job" onClick={()=>cancelJob(job.id)}>Cancel queued job</button>}{job.status==='completed'&&<a className="download" href={`${API}/api/videos/${job.id}`} download={`${job.id}.mp4`} onClick={e=>{e.preventDefault();fetch(`${API}/api/videos/${job.id}`,{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.blob()).then(b=>{const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download=`${job.id}.mp4`;a.click();URL.revokeObjectURL(u);});}}>↓ Download MP4</a>}</div></article>)}</div>}
         </>}
       </div>
     </section>
