@@ -7,6 +7,8 @@ A lightweight personal AI video studio. The VPS hosts the web interface, API, jo
 - Premium dark Next.js dashboard with private password login
 - FastAPI backend with SQLite job storage
 - Job creation, queue status, library and MP4 download endpoints
+- Cancel queued jobs and retry failed jobs using their original settings
+- Live API availability indicator in the dashboard
 - External GPU worker API
 - Docker Compose deployment with Caddy reverse proxy
 - Persistent storage for the database and generated videos
@@ -104,6 +106,7 @@ The local Next.js config proxies `/api/*` to `http://localhost:8000` by default.
 
 All worker endpoints require `X-Worker-Token: <WORKER_TOKEN>`.
 
+- `POST /api/jobs/{job_id}/cancel` — cancel a job only while it is still queued
 - `GET /api/worker/next` — claim the next queued job
 - `POST /api/worker/jobs/{job_id}/complete` — upload an MP4
 - `POST /api/worker/jobs/{job_id}/fail` — report an error
