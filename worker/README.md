@@ -19,11 +19,11 @@ Open [AI Studio LTX-2.5 Kaggle notebook](https://github.com/Kingkamarasl/aistudi
 
 1. Set the Kaggle accelerator to **GPU T4 x2** and enable Internet.
 2. Accept the model license at [Lightricks/LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5).
-3. Create a Hugging Face read token.
-4. Add Kaggle Secrets named `API_URL`, `WORKER_TOKEN`, and `HF_TOKEN`.
-5. Run notebook cells in order and leave the final worker cell running while submitting dashboard jobs.
+3. Create a Hugging Face read token and add the Kaggle Secret `HF_TOKEN`.
+4. Run notebook cells in order. The local smoke-test cell generates a sample without needing the VPS.
+5. Once the VPS API is reachable over HTTPS, add Kaggle Secrets `API_URL` and `WORKER_TOKEN`, then run the final worker cell.
 
-The notebook installs ComfyUI and the LTX node pack, downloads the official lower-VRAM INT8 ConvRot model stack, starts ComfyUI locally, then starts this queue worker. The first setup downloads several tens of GB. Kaggle's storage and session time are temporary.
+The notebook installs ComfyUI and the LTX node pack without replacing Kaggle's existing PyTorch/CUDA packages, downloads the official lower-VRAM INT8 ConvRot model stack, starts ComfyUI locally, and provides a standalone smoke test before starting this queue worker. The first setup downloads several tens of GB. Kaggle's storage and session time are temporary.
 
 ## Worker configuration
 
