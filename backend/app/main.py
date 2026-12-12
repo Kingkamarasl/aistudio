@@ -87,7 +87,7 @@ class LoginRequest(BaseModel):
 
 class JobRequest(BaseModel):
     prompt: str = Field(min_length=3, max_length=2000)
-    model: str = Field(default="CogVideoX-2B", min_length=1, max_length=80)
+    model: str = Field(default="LTX-2.5", min_length=1, max_length=80)
     aspect_ratio: str = Field(default="16:9", pattern=r"^(16:9|9:16|1:1)$")
     duration: int = Field(default=5, ge=2, le=10)
     resolution: str = Field(default="480p", pattern=r"^(480p|720p)$")
