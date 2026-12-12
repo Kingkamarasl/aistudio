@@ -1,8 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000';
+const API = ''; // Same-origin requests are reverse-proxied to FastAPI by Next.js.
 type Job = {
   id: string; prompt: string; model: string; aspect_ratio: string; duration: number;
   resolution: string; status: string; progress: number; created_at: number; error?: string;
@@ -13,6 +13,8 @@ export default function Home() {
   const [password, setPassword] = useState('');
   const [signedIn, setSignedIn] = useState(false);
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [videoUrls, setVideoUrls] = useState<Record<string, string>>({});
+  const videoUrlsRef = useRef<Record<string, string>>({});
   const [prompt, setPrompt] = useState('');
   const [model, setModel] = useState('CogVideoX-2B');
   const [ratio, setRatio] = useState('16:9');
@@ -20,6 +22,7 @@ export default function Home() {
   const [resolution, setResolution] = useState('480p');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const [apiOnline, setApiOnline] = useState(false);
   const [tab, setTab] = useState('create');
 
   const headers = useMemo(() => ({ Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }), [token]);
@@ -34,6 +37,21 @@ export default function Home() {
   }, [token]);
 
   useEffect(() => {
+    let active = true;
+    const checkApi = async () => {
+      try {
+        const response = await fetch('/api/health', { cache: 'no-store' });
+        if (active) setApiOnline(response.ok);
+      } catch {
+        if (active) setApiOnline(false);
+      }
+    };
+    checkApi();
+    const timer = window.setInterval(checkApi, 30000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
+
+  useEffect(() => {
     const saved = window.localStorage.getItem('studio_token');
     if (saved) { setToken(saved); setSignedIn(true); loadJobs(saved); }
   }, [loadJobs]);
@@ -43,6 +61,33 @@ export default function Home() {
     const timer = window.setInterval(() => loadJobs(), 5000);
     return () => window.clearInterval(timer);
   }, [signedIn, loadJobs]);
+
+  // Video elements cannot attach the studio's bearer token themselves.
+  // Fetch completed files with auth, then give the player a temporary blob URL.
+  useEffect(() => {
+    let active = true;
+    const completedJobs = jobs.filter(job => job.status === 'completed' && !videoUrlsRef.current[job.id]);
+    completedJobs.forEach(async job => {
+      try {
+        const response = await fetch(`/api/videos/${job.id}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!response.ok) return;
+        const url = URL.createObjectURL(await response.blob());
+        if (!active) { URL.revokeObjectURL(url); return; }
+        videoUrlsRef.current[job.id] = url;
+        setVideoUrls({ ...videoUrlsRef.current });
+      } catch {
+        // The next job refresh can retry a failed preview request.
+      }
+    });
+    return () => { active = false; };
+  }, [jobs, token]);
+
+  useEffect(() => () => {
+    Object.values(videoUrlsRef.current).forEach(url => URL.revokeObjectURL(url));
+    videoUrlsRef.current = {};
+  }, []);
 
   async function login(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setNotice('');
@@ -69,8 +114,50 @@ export default function Home() {
     finally { setBusy(false); }
   }
 
+  async function retryJob(job: Job) {
+    setBusy(true); setNotice('');
+    try {
+      const response = await fetch('/api/jobs', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          prompt: job.prompt, model: job.model, aspect_ratio: job.aspect_ratio,
+          duration: job.duration, resolution: job.resolution,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Could not retry job');
+      setNotice('A new job was created from the original settings.');
+      setTab('library');
+      await loadJobs();
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Could not retry job');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function cancelJob(jobId: string) {
+    setNotice('');
+    try {
+      const response = await fetch(`/api/jobs/${jobId}/cancel`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Could not cancel job');
+      setNotice('Queued job cancelled.');
+      await loadJobs();
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Could not cancel job');
+    }
+  }
+
   function signOut() {
-    window.localStorage.removeItem('studio_token'); setToken(''); setSignedIn(false); setJobs([]); setTab('create');
+    window.localStorage.removeItem('studio_token');
+    Object.values(videoUrlsRef.current).forEach(url => URL.revokeObjectURL(url));
+    videoUrlsRef.current = {}; setVideoUrls({});
+    setToken(''); setSignedIn(false); setJobs([]); setTab('create');
   }
 
   if (!signedIn) return <main className="login-shell"><div className="login-card">
@@ -89,7 +176,7 @@ export default function Home() {
       <div className="side-label">WORKSPACE</div>
       <button className={`nav-item ${tab==='create'?'active':''}`} onClick={()=>setTab('create')}><span>✳</span> Create video</button>
       <button className={`nav-item ${tab==='library'?'active':''}`} onClick={()=>setTab('library')}><span>▦</span> My library <b>{jobs.length}</b></button>
-      <div className="side-bottom"><div className="worker-status"><i/> API workspace</div><button className="logout" onClick={signOut}>↪ Sign out</button></div>
+      <div className="side-bottom"><div className={apiOnline ? "worker-status online" : "worker-status offline"}><i/> API {apiOnline ? "online" : "offline"}</div><button className="logout" onClick={signOut}>↪ Sign out</button></div>
     </aside>
     <section className="main-area">
       <header className="topbar"><div><span className="crumb">WORKSPACE</span><span className="slash">/</span><strong>{tab==='create'?'CREATE VIDEO':'MY LIBRARY'}</strong></div><div className="top-right"><span className="private-pill"><i/> PRIVATE STUDIO</span><div className="avatar">K</div></div></header>
@@ -104,12 +191,12 @@ export default function Home() {
             <div className="divider"/>
             <div className="card-head settings-head"><div><span className="step">02</span><h2>Generation settings</h2></div><span className="hint">CONFIGURE OUTPUT</span></div>
             <div className="settings-grid">
-              <label>MODEL<select value={model} onChange={e=>setModel(e.target.value)}><option>CogVideoX-2B</option><option>CogVideoX-5B</option><option>Future model</option></select></label>
+              <label>MODEL<select value={model} onChange={e=>setModel(e.target.value)}><option>CogVideoX-2B</option><option disabled>CogVideoX-5B — coming later</option><option disabled>Future model — coming later</option></select></label>
               <label>ASPECT RATIO<select value={ratio} onChange={e=>setRatio(e.target.value)}><option>16:9</option><option>9:16</option><option>1:1</option></select></label>
               <label>DURATION<select value={duration} onChange={e=>setDuration(Number(e.target.value))}><option value={5}>5 seconds</option><option value={6}>6 seconds</option><option value={8}>8 seconds</option><option value={10}>10 seconds</option></select></label>
               <label>RESOLUTION<select value={resolution} onChange={e=>setResolution(e.target.value)}><option>480p</option><option>720p</option></select></label>
             </div>
-            <div className="submit-row"><p><span className="spark">✦</span> Generation runs on your connected GPU worker.</p><button className="generate-btn" disabled={busy}>{busy?'Submitting…':'Generate video'} <span>↗</span></button></div>
+            <p className="model-note">CogVideoX-2B is currently connected. 8s/10s outputs hold the final frame after the model clip; 720p is upscaled.</p><p className="model-note">CogVideoX-2B is currently connected. 8s/10s outputs hold the final frame after the model clip; 720p is upscaled.</p><div className="submit-row"><p><span className="spark">✦</span> Generation runs on your connected GPU worker.</p><button className="generate-btn" disabled={busy}>{busy?'Submitting…':'Generate video'} <span>↗</span></button></div>
           </form>
           {notice && <p className="notice inline-notice">{notice}</p>}
           <div className="bottom-note"><span>✧</span> Your studio. Your ideas. Your creative freedom.</div>
@@ -117,8 +204,8 @@ export default function Home() {
           <div className="library-heading"><div><p className="eyebrow">YOUR CREATIONS</p><h1>My <em>library.</em></h1><p className="muted">Every idea, prompt and finished frame in one place.</p></div><button className="outline-btn" onClick={()=>setTab('create')}>＋ New video</button></div>
           {jobs.length===0 ? <div className="empty-state"><div className="empty-icon">▧</div><h2>Your story starts here.</h2><p className="muted">Videos you create will appear in this library.</p><button className="generate-btn" onClick={()=>setTab('create')}>Create your first video ↗</button></div> :
             <div className="job-grid">{jobs.map(job=><article className="job-card" key={job.id}><div className="video-preview">
-              {job.status==='completed' ? <video controls preload="metadata" src={`${API}/api/videos/${job.id}`} /> : <div className="preview-placeholder"><span>{job.status==='failed'?'!':'✳'}</span><small>{job.status==='queued'?'WAITING IN QUEUE':job.status==='processing'?'GENERATING…':'GENERATION FAILED'}</small>{job.status==='processing'&&<div className="progress"><i style={{width:`${job.progress}%`}}/></div>}</div>}
-            </div><div className="job-info"><div className="job-title">{job.prompt}</div><div className="job-meta"><span>{job.model}</span><span>{job.duration}s · {job.aspect_ratio}</span><span className={`status ${job.status}`}>{job.status}</span></div>{job.error&&<p className="error-text">{job.error}</p>}{job.status==='completed'&&<a className="download" href={`${API}/api/videos/${job.id}`} download={`${job.id}.mp4`} onClick={e=>{e.preventDefault();fetch(`${API}/api/videos/${job.id}`,{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.blob()).then(b=>{const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download=`${job.id}.mp4`;a.click();URL.revokeObjectURL(u);});}}>↓ Download MP4</a>}</div></article>)}</div>}
+              {job.status==='completed' && videoUrls[job.id] ? <video controls preload="metadata" src={videoUrls[job.id]} /> : <div className="preview-placeholder"><span>{job.status==='failed'?'!':job.status==='cancelled'?'×':'✳'}</span><small>{job.status==='queued'?'WAITING IN QUEUE':job.status==='processing'?'GENERATING…':job.status==='cancelled'?'CANCELLED':'GENERATION FAILED'}</small>{job.status==='processing'&&<div className="progress"><i style={{width:`${job.progress}%`}}/></div>}</div>}
+            </div><div className="job-info"><div className="job-title">{job.prompt}</div><div className="job-meta"><span>{job.model}</span><span>{job.duration}s · {job.aspect_ratio}</span><span className={`status ${job.status}`}>{job.status}</span></div>{job.error&&<p className="error-text">{job.error}</p>}{job.status==='queued'&&<button className="cancel-job" onClick={()=>cancelJob(job.id)}>Cancel queued job</button>}{job.status==='failed'&&<button className="retry-job" onClick={()=>retryJob(job)}>↻ Retry with same settings</button>}{job.status==='completed'&&<a className="download" href={`${API}/api/videos/${job.id}`} download={`${job.id}.mp4`} onClick={e=>{e.preventDefault();fetch(`${API}/api/videos/${job.id}`,{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.blob()).then(b=>{const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download=`${job.id}.mp4`;a.click();URL.revokeObjectURL(u);});}}>↓ Download MP4</a>}</div></article>)}</div>}
         </>}
       </div>
     </section>

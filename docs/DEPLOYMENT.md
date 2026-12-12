@@ -1,27 +1,29 @@
-# VPS deployment notes
+# VPS deployment
 
-1. Push this repository to a private GitHub repository first.
-2. Connect to the VPS using SSH key authentication.
-3. Install Docker Engine and the Compose plugin when ready.
-4. Clone the repository into `/opt/ai-video-studio`.
-5. Create `.env` from `.env.example`; generate unique secrets, set `GENERATION_MODE=external`, and set `NEXT_PUBLIC_API_URL=https://your-domain.example` before building.
-6. Deploy with `docker compose up --build -d`.
-7. Put Caddy in front of the frontend and API, enable HTTPS, and route `/api/*` to the API service. Route all other paths to the frontend.
-8. Verify `/api/health`, sign in, submit a test job, and check the library.
+The Compose stack includes the Next.js frontend, FastAPI API and Caddy reverse proxy. Caddy is the only service published to the host; the API remains private inside the Docker network.
 
-For Caddy, a basic reverse-proxy arrangement is:
+## Setup
 
-```caddy
-your-domain.example {
-    handle /api/* {
-        reverse_proxy api:8000
-    }
-    handle {
-        reverse_proxy frontend:3000
-    }
-}
-```
+1. Install Docker Engine and the Docker Compose plugin.
+2. Clone the repository into `/opt/ai-video-studio`.
+3. Copy `.env.example` to `.env`.
+4. Set unique values for `STUDIO_PASSWORD` (12+ characters), `APP_SECRET` (32+ characters), and `WORKER_TOKEN` (32+ characters).
+5. Point your domain's DNS A record to the VPS and set `DOMAIN=your-domain.example`.
+6. Run `docker compose up --build -d`.
 
-If Caddy runs on the host rather than in the Compose network, publish the API on localhost only and adjust the upstream accordingly. Do not expose the API worker endpoints publicly without a strong worker token and HTTPS.
+Caddy automatically requests and renews HTTPS certificates when the domain resolves to this server and inbound ports 80 and 443 are open.
 
-This VPS is a small 2 GB / 1 vCPU instance. Monitor memory and disk use. Keep GPU inference, model weights and temporary frame files off the VPS.
+For temporary HTTP testing by IP, set `DOMAIN=:80` and open `http://YOUR_SERVER_IP`. Do not leave the personal studio exposed over plain HTTP for normal use.
+
+## Verify and operate
+
+- Health check: `https://YOUR_DOMAIN/api/health`
+- Logs: `docker compose logs -f --tail=100`
+- Restart: `docker compose restart`
+- Update: `git pull && docker compose up --build -d`
+
+The frontend proxies browser `/api/*` requests to FastAPI using the internal Docker service name. The API does not need a public host port. A GPU worker can call the same public origin through Caddy using its worker token.
+
+## Small VPS guidance
+
+This server is a lightweight control plane only. Keep model weights, inference dependencies and temporary frame files on a separate GPU machine. Monitor disk use and back up the `studio_data` volume regularly.

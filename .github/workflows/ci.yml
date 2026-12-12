@@ -1,0 +1,43 @@
+name: Validate AI Video Studio
+
+on:
+  push:
+    branches:
+      - main
+      - improvements/**
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-audit --no-fund
+      - run: npm run build
+
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      APP_SECRET: ci-only-secret-value-with-more-than-32-characters
+      STUDIO_PASSWORD: ci-only-password-for-validation
+      WORKER_TOKEN: ci-only-worker-token-value-with-more-than-32-characters
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - run: python -m compileall -q app
+      - run: python -c "from app.main import app; print(app.title)"
+      - run: python -m py_compile ../worker/colab_worker.py

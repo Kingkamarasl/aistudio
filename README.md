@@ -1,18 +1,21 @@
 # AI Video Studio — Personal Edition
 
-A lightweight personal text-to-video studio. The VPS hosts the web app, API, job database and generated files. GPU inference runs separately on a worker (initially Google Colab for experimentation).
+A lightweight personal AI video studio. The VPS hosts the web interface, API, job queue, database and generated files. GPU inference runs separately on a worker (Google Colab for experiments, or a dedicated GPU host later).
 
-## Included in this starter
+## Included
 
-- Next.js dashboard with a dark creative-studio interface
-- FastAPI backend and SQLite database
-- Password-protected personal access (single shared studio password)
-- Job creation, status tracking, video library and MP4 downloads
-- Worker API contract with a demo worker
-- Colab worker starter notebook and deployment notes
-- Docker Compose for a simple single-server deployment
+- Premium dark Next.js dashboard with private password login
+- FastAPI backend with SQLite job storage
+- Job creation, queue status, library and MP4 download endpoints
+- Cancel queued jobs and retry failed jobs using their original settings
+- Live API availability indicator in the dashboard
+- External GPU worker API with CogVideoX-2B inference on a separate CUDA GPU
+- Live generation progress from GPU worker callbacks with CogVideoX-2B inference on a separate CUDA GPU
+- Live generation progress from GPU worker callbacks
+- Docker Compose deployment with Caddy reverse proxy
+- Persistent storage for the database and generated videos
 
-> This is a functional application starter, not a production-ready video inference service. It includes the UI, API, job queue and worker contract. Actual MP4 generation requires connecting a GPU worker.
+> **GPU requirement:** real CogVideoX-2B inference is implemented in the external worker. A CUDA GPU worker must be running and connected before jobs generate videos. The worker is not run on the 2 GB VPS. See `worker/README.md` for Colab setup.
 
 ## Architecture
 
@@ -20,46 +23,78 @@ A lightweight personal text-to-video studio. The VPS hosts the web app, API, job
 Browser
   |
   v
-Next.js frontend  ----> FastAPI backend ----> SQLite + /data/videos
-                              ^
-                              |
-                       GPU worker API
-                              |
-                    Google Colab (testing)
+Caddy (HTTP / HTTPS)
+  |
+  v
+Next.js frontend ---- /api/* proxy ----> FastAPI
+                                          |
+                                          v
+                                      SQLite + videos
+                                          ^
+                                          |
+                                      GPU worker
+                                          |
+                                  Colab / GPU host
 ```
 
-The VPS should not run CogVideoX inference. Its 2 GB RAM / 1 vCPU resources are intended for the lightweight web app and API only.
+The VPS should not run CogVideoX inference. Its 2 GB RAM / 1 vCPU resources are for the lightweight web app and API only.
 
-## Requirements
+## Deploy with Docker Compose
 
-- Node.js 20+
-- Python 3.11+
-- Docker + Docker Compose (optional, recommended for VPS deployment)
+### 1. Configure DNS and environment
 
-## Local development
-
-### 1. Configure environment
+Point your domain's DNS A record to the VPS IP, then:
 
 ```bash
 cp .env.example .env
 ```
 
-Set a long, unique `STUDIO_PASSWORD`, `APP_SECRET`, and `WORKER_TOKEN`.
+Edit `.env` and set:
+- `STUDIO_PASSWORD`: a unique password of at least 12 characters
+- `APP_SECRET`: a unique random secret of at least 32 characters
+- `WORKER_TOKEN`: a different unique random token of at least 32 characters
+- `DOMAIN`: your domain name (for example, `studio.example.com`)
 
-### 2. Start the backend
+Caddy automatically provisions HTTPS when `DOMAIN` is a public domain whose DNS points to this server and ports 80/443 are reachable. For temporary HTTP-only testing by IP, set `DOMAIN=:80` and visit `http://YOUR_SERVER_IP`. Change it to your real domain before production.
+
+Do not commit `.env` to GitHub.
+
+### 2. Start the application
+
+```bash
+docker compose up --build -d
+docker compose ps
+docker compose logs -f --tail=100
+```
+
+Open your configured domain. The API is not published as a separate host port: browser requests use the same origin and Next.js proxies `/api/*` to FastAPI inside the Docker network.
+
+### 3. Verify
+
+- Open `https://YOUR_DOMAIN/api/health` (or the HTTP URL during IP testing).
+- Sign in with your `STUDIO_PASSWORD`.
+- Create a test job and confirm it appears in the library.
+- A job will remain queued until a GPU worker is connected and running.
+
+## Local development
+
+Backend:
 
 ```bash
 cd backend
 python -m venv .venv
-# Windows:
-.venv\Scripts\activate
-# Linux/macOS:
-# source .venv/bin/activate
+# Windows: .venv\\Scripts\\activate
+# Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
+```
+
+Set `APP_SECRET`, `STUDIO_PASSWORD`, and `WORKER_TOKEN` in your shell before starting the API:
+
+```bash
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-### 3. Start the frontend (new terminal)
+Frontend in a second terminal:
 
 ```bash
 cd frontend
@@ -67,53 +102,36 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. The frontend calls the API at `http://localhost:8000` by default.
+The local Next.js config proxies `/api/*` to `http://localhost:8000` by default.
 
-## Docker Compose
+## External GPU worker
 
-```bash
-cp .env.example .env
-# Edit .env and set strong secrets.
-docker compose up --build -d
-```
-
-Open http://localhost (or your domain after configuring DNS and HTTPS).
-
-## Video generation modes
-
-The backend supports two modes:
-
-- `external`: jobs remain queued for an external GPU worker to claim using the worker API.
-
-The app creates and tracks jobs, but actual video generation requires connecting a GPU worker. The starter does not pretend to generate AI video without a model/runtime.
-
-### Worker API
+The worker runs `THUDM/CogVideoX-2b` using Diffusers. It reports step progress and uploads the rendered MP4. The model produces approximately six seconds natively; longer requested clips hold the final frame, and 720p output is upscaled. Only CogVideoX-2B is currently enabled in the model selector. See `worker/README.md` for Google Colab setup.
 
 All worker endpoints require `X-Worker-Token: <WORKER_TOKEN>`.
 
+- `POST /api/jobs/{job_id}/cancel` — cancel a job only while it is still queued
 - `GET /api/worker/next` — claim the next queued job
-- `POST /api/worker/jobs/{job_id}/complete` — submit output video
-- `POST /api/worker/jobs/{job_id}/fail` — report failure
+- `POST /api/worker/jobs/{job_id}/progress` — update active generation progress\n- `POST /api/worker/jobs/{job_id}/progress` — update active generation progress
+- `POST /api/worker/jobs/{job_id}/complete` — upload an MP4
+- `POST /api/worker/jobs/{job_id}/fail` — report an error
 
-The worker must upload the generated MP4 to the backend using the completion endpoint. The endpoint accepts a multipart `video` file.
+Set `API_URL` to the public site origin (for example, `https://studio.example.com`) and `WORKER_TOKEN` to the same secret configured on the API. See `worker/README.md`.
 
-## Google Colab
+## Security and operations
 
-See `worker/README.md` and `worker/colab_worker.py` for the starter worker integration. Colab free runtimes can disconnect and are intended for interactive testing, not reliable always-on production service. Keep the browser/API available independently of the Colab session.
-
-## Important security notes
-
-- Do not commit `.env`, passwords, tokens, generated videos, SQLite databases, or private keys.
-- Change every secret before exposing the app to the internet.
-- Put the app behind HTTPS (Caddy or another reverse proxy).
-- Restrict worker API access with a long random `WORKER_TOKEN`.
-- This initial personal edition uses one shared password, not individual user accounts.
-- Back up `/data/studio.db` and `/data/videos`.
-- Do not disable SSH password authentication until you have verified key-based access and applied the SSH hardening separately.
+- The API refuses to start with missing, short or example secrets.
+- Keep `.env`, database files, videos and private keys out of Git.
+- Caddy handles HTTPS for a correctly configured public domain.
+- The API is only exposed inside the Compose network; browser and worker traffic enters through the reverse proxy.
+- Video uploads are streamed and capped at 500 MB.
+- This is a single-user personal studio with a shared password, not a multi-user SaaS.
+- Back up the `studio_data` Docker volume.
+- The session token is currently stored in browser local storage; use this as a personal beta, not a hardened public service.
 
 ## Current limitations
 
-- The included demo worker is for testing the application workflow, not AI generation.
-- CogVideoX is not bundled. Its dependencies and GPU memory requirements belong on the separate GPU worker.
-- No billing, multi-tenancy, social login, or public registration is included.
-- Video files are stored on the VPS volume by default; move them to object storage if the library grows.
+- CogVideoX-2B runs on an external CUDA worker; free Colab sessions are temporary and GPU availability is not guaranteed.
+- The worker starter is not an always-on service; free Colab sessions can disconnect.
+- No billing, multi-tenancy, social login or public registration.
+- Video storage is on the VPS volume; move it to object storage if the library grows.
