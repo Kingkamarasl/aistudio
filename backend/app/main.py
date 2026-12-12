@@ -126,6 +126,22 @@ def create_job(body: JobRequest, authorization: Optional[str] = Header(default=N
         )
     return {"id": job_id, "status": "queued"}
 
+@app.post("/api/jobs/{job_id}/cancel")
+def cancel_job(job_id: str, authorization: Optional[str] = Header(default=None)):
+    verify_session(authorization)
+    with db() as conn:
+        result = conn.execute(
+            "UPDATE jobs SET status='cancelled',updated_at=?,error=NULL WHERE id=? AND status='queued'",
+            (int(time.time()), job_id),
+        )
+        if result.rowcount == 0:
+            row = conn.execute("SELECT status FROM jobs WHERE id=?", (job_id,)).fetchone()
+            if not row:
+                raise HTTPException(404, "Job not found.")
+            raise HTTPException(409, f"Only queued jobs can be cancelled (current status: {row['status']}).")
+    return {"id": job_id, "status": "cancelled"}
+
+
 @app.get("/api/jobs/{job_id}")
 def get_job(job_id: str, authorization: Optional[str] = Header(default=None)):
     verify_session(authorization)
