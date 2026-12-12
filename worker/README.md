@@ -1,28 +1,51 @@
-# External GPU worker
+# External GPU worker — CogVideoX-2B
 
-The API stores jobs and generated videos. A separate GPU machine claims queued jobs and performs inference.
+The studio VPS stores jobs and MP4 files. This worker runs CogVideoX-2B inference on a separate CUDA GPU (Google Colab or a dedicated GPU host). Do not install PyTorch, Diffusers or model weights on the 2 GB VPS.
 
-## Configure the worker
+## Connected features
 
-Set these environment variables on the GPU worker (or in Colab secrets):
+- Model: `THUDM/CogVideoX-2b`
+- Text-to-video inference using Diffusers
+- Lazy model loading when the first job arrives
+- GPU memory reduction with model CPU offload and VAE slicing/tiling
+- Step progress reported to the dashboard
+- MP4 encoding with FFmpeg, aspect-ratio crop, 24 fps output and 480p/720p export
+- Automatic job failure reporting and reconnecting API poll loop
 
-- `API_URL`: public origin only, such as `https://studio.example.com` (no trailing slash and no `/api` suffix)
-- `WORKER_TOKEN`: the same unique token configured in the VPS `.env`
+The model's native render is approximately six seconds at 720×480 and 8 fps. The worker converts it to the requested aspect ratio and output size. Shorter requests are trimmed; longer requests hold the final frame to reach the selected duration. 720p is an upscale, not native 720p model inference.
 
-Never place the worker token in frontend code or commit it to GitHub.
+Only `CogVideoX-2B` is connected. Other model names in the dashboard are not connected yet and will fail with a clear message.
 
-## Worker contract
+## Google Colab setup
 
-1. Poll `GET /api/worker/next` with the `X-Worker-Token` header.
-2. If `job` is null, wait before polling again.
-3. Generate an MP4 using the job prompt and settings.
-4. Upload the MP4 as multipart field `video` to `POST /api/worker/jobs/{id}/complete`.
-5. On error, POST JSON `{"error":"..."}` to `/api/worker/jobs/{id}/fail`.
+1. Open a new Colab notebook and select **Runtime → Change runtime type → T4 GPU** (or a better CUDA GPU if available).
+2. Upload/clone this repository or upload the `worker` folder.
+3. Install dependencies:
 
-The Caddy/Next.js public origin routes these API paths to FastAPI. The API itself is not exposed on a separate public port.
+```python
+!pip install -r worker/requirements.txt
+```
 
-## Colab testing
+4. Add two Colab secrets (left sidebar key icon):
+   - `API_URL`: your public studio origin, e.g. `https://studio.example.com`
+   - `WORKER_TOKEN`: the same random token configured in the VPS `.env`
+5. Start the worker:
 
-The included `colab_worker.py` demonstrates polling and upload. Its `generate_video()` function intentionally raises `NotImplementedError`: the tested CogVideoX pipeline must be connected before it can generate videos. Model versions, dependencies and VRAM requirements must be checked against the actual Colab GPU/runtime. Free Colab sessions can disconnect and are not a reliable always-on worker.
+```python
+from google.colab import userdata
+import os
+os.environ["API_URL"] = userdata.get("API_URL")
+os.environ["WORKER_TOKEN"] = userdata.get("WORKER_TOKEN")
+%run worker/colab_worker.py
+```
 
-The VPS should remain a lightweight control plane; keep model weights and inference dependencies on the GPU worker.
+Keep the notebook session running while you submit jobs. Free Colab sessions can disconnect, have changing GPU availability and may run out of VRAM; they are suitable for experiments, not reliable 24/7 processing. The first job downloads model weights and can take a while.
+
+## Environment options
+
+- `VIDEO_MODEL_ID` (default `THUDM/CogVideoX-2b`)
+- `VIDEO_STEPS` (default `30`; lower values are faster but may reduce quality)
+- `POLL_SECONDS` (default `10`)
+- `LOG_LEVEL` (default `INFO`)
+
+Never commit worker tokens, Hugging Face tokens, or Colab secrets to GitHub.
