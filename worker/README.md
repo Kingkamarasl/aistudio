@@ -15,7 +15,7 @@ The workflow uses the LTX-2.5 ComfyUI multi-GPU sequence-parallel patcher. Wheth
 
 ## Kaggle setup
 
-Open [AI Studio LTX-2.5 Kaggle notebook](https://www.kaggle.com/code/) after importing `worker/AI_Studio_LTX25_Kaggle.ipynb` from this repository.
+Open [AI Studio LTX-2.5 Kaggle notebook](https://github.com/Kingkamarasl/aistudio/blob/feature/ltx-2.5-kaggle-worker/worker/AI_Studio_LTX25_Kaggle.ipynb) after importing `worker/AI_Studio_LTX25_Kaggle.ipynb` from this repository.
 
 1. Set the Kaggle accelerator to **GPU T4 x2** and enable Internet.
 2. Accept the model license at [Lightricks/LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5).
