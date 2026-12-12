@@ -14,7 +14,7 @@ A lightweight personal AI video studio. The VPS hosts the web interface, API, jo
 - Docker Compose deployment with Caddy reverse proxy
 - Persistent storage for the database and generated videos
 
-> **GPU requirement:** real LTX-2.5 inference is implemented in the external worker. A CUDA GPU worker must be running and connected before jobs generate videos. The worker is not run on the 2 GB VPS. See `worker/README.md` for Kaggle setup.
+> **GPU requirement:** the LTX-2.5 Kaggle worker is prepared. A compatible GPU worker must be running and connected before jobs generate videos; actual T4 x2 generation still needs runtime validation. The worker is not run on the 2 GB VPS. See `worker/README.md` for Kaggle setup.
 
 ## Architecture
 
