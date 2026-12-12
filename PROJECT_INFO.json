@@ -1,0 +1,12 @@
+{
+  "name": "AI Video Studio",
+  "edition": "Personal",
+  "version": "0.1.0",
+  "description": "Personal AI text-to-video studio starter",
+  "stack": [
+    "Next.js",
+    "FastAPI",
+    "SQLite",
+    "External GPU worker"
+  ]
+}
