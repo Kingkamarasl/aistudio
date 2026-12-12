@@ -8,9 +8,10 @@
 - [x] External worker contract
 
 ## Milestone 2 — Real GPU integration
-- [ ] Choose and validate CogVideoX model/runtime
-- [ ] Implement inference function in GPU worker
-- [ ] Report real progress
+- [x] Choose CogVideoX-2B and implement Diffusers inference in external GPU worker
+- [x] Add Colab setup instructions and pinned worker dependencies
+- [x] Report inference-step progress to the dashboard
+- [ ] Validate end-to-end generation on an actual Colab CUDA runtime
 - [ ] Add worker heartbeat and stale-job recovery
 - [ ] Validate generated MP4 metadata and size
 
