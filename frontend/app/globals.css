@@ -8,3 +8,5 @@
 .cancel-job{display:inline-block;margin-top:12px;border:1px solid #65433e;background:transparent;color:#e2a39a;border-radius:6px;padding:8px 11px;font-size:10px;cursor:pointer}.cancel-job:hover{background:#2a1b19}
 
 .worker-status.offline i{background:#d18b78;box-shadow:0 0 10px #d18b7888}.retry-job{display:inline-block;margin:12px 0 0 8px;border:1px solid #465447;background:transparent;color:var(--green);border-radius:6px;padding:8px 11px;font-size:10px;cursor:pointer}.retry-job:hover{background:#1b2620}
+
+.model-note{margin:14px 0 0;color:var(--muted);font-size:11px;line-height:1.5}
